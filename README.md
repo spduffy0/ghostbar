@@ -16,7 +16,8 @@ CyberGhost ships only a command-line client on Linux; ghostbar puts it in the GN
 - **★ Favorites**: favorite a country or a city (from Choose location…) or the exact city you're
   connected to (from the main menu).
 - **🕘 Recent**: your last 8 locations.
-- **🌍 Countries**: every country with a flag and the load of its least-busy city. One click connects there.
+- **🌍 Countries**: every country with a flag and load %. Countries with several cities (US, UK,
+  Germany, …) list each city indented beneath them; the country row picks the least-busy one.
 - **🔎 Choose location…**: a searchable window where countries expand into cities with
   their load. Double-click to connect, or click ☆ to favorite. (GNOME's top bar can't show a
   submenu inside a submenu, so city choice lives here.)

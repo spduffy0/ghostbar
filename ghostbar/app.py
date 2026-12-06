@@ -193,14 +193,31 @@ class GhostBar:
                 self._info(sub, "Couldn't load the server list")
                 self._item(sub, "Retry", lambda *_: self._load_servers(force=True))
             return root
+
+        def pct(city):
+            return f"  ({city['load']}%)" if city and city.get("load") is not None else ""
+
+        indent = "  "  # em spaces survive GNOME's label handling
         for c in self.countries:
             code, name = c["code"], c["name"]
             loc = Location(code, name, None, stype)
-            best = self._best_city(code)
-            load = f"   ({best['load']}%)" if best and best["load"] is not None else ""
             star = "★ " if self.state.is_favorite(loc) else ""
-            self._item(sub, f"{star}{flag(code)}  {name}{load}",
+            cities = sorted(self.cities.get(code) or [],
+                            key=lambda x: (x["load"] is None, x["load"] or 0))
+            if len(cities) <= 1:
+                city = cities[0] if cities else None
+                where = f" · {city['name']}" if city else ""
+                self._item(sub, f"{star}{flag(code)}  {name}{where}{pct(city)}",
+                           lambda *_, l=loc: self.connect(l))
+                continue
+            # Several cities: country row picks the best, then one row per city.
+            self._item(sub, f"{star}{flag(code)}  {name} — best city{pct(cities[0])}",
                        lambda *_, l=loc: self.connect(l))
+            for city in cities:
+                cloc = Location(code, name, city["name"], stype)
+                cstar = "★ " if self.state.is_favorite(cloc) else ""
+                self._item(sub, f"{indent}↳ {cstar}{city['name']}{pct(city)}",
+                           lambda *_, l=cloc: self.connect(l))
         return root
 
     def _best_city(self, code: str) -> dict | None:
