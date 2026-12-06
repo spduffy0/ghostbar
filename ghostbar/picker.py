@@ -55,6 +55,8 @@ class LocationPicker(Gtk.Window):
         col.set_expand(True)
         col.set_sort_column_id(COL_NAME)
         self.view.append_column(col)
+        # Keep the expand arrow next to the name, away from the ★ column.
+        self.view.set_expander_column(col)
 
         load = Gtk.CellRendererText(xalign=1.0)
         col = Gtk.TreeViewColumn("Load", load, text=COL_LOAD)
@@ -70,8 +72,8 @@ class LocationPicker(Gtk.Window):
         box.pack_start(scroll, True, True, 0)
 
         hint = Gtk.Label(xalign=0)
-        hint.set_markup("<small>Double-click to connect. A country row picks its best city. "
-                        "Click ☆ to favorite.</small>")
+        hint.set_markup("<small>Double-click a country to connect to its least-busy city, "
+                        "or expand it (▸) to pick a city. Click ☆ to favorite.</small>")
         hint.get_style_context().add_class("dim-label")
         hint.set_line_wrap(True)
         box.pack_start(hint, False, False, 0)
@@ -104,10 +106,17 @@ class LocationPicker(Gtk.Window):
             loads = [x["load"] for x in cities if x["load"] is not None]
             best = min(loads) if loads else None
             country_loc = Location(code, name, None, stype)
+            label = f"{flag(code)}  {name}"
+            if len(cities) == 1:
+                label += f" · {cities[0]['name']}"
+                load_text = f"{best}%" if best is not None else ""
+            else:
+                load_text = f"best {best}%" if best is not None else ""
             parent = self.store.append(None, [
-                self._star(country_loc), f"{flag(code)}  {name}",
-                f"best {best}%" if best is not None else "",
+                self._star(country_loc), label, load_text,
                 code, "", name, best if best is not None else 999])
+            if len(cities) < 2:
+                continue  # nothing to expand; the country row is the city
             for city in cities:
                 loc = Location(code, name, city["name"], stype)
                 self.store.append(parent, [
@@ -197,7 +206,7 @@ class LocationPicker(Gtk.Window):
         if event.button != 1 or event.type != Gdk.EventType.BUTTON_PRESS:
             return False
         hit = view.get_path_at_pos(int(event.x), int(event.y))
-        if hit and hit[1] is self.star_col:
+        if hit and hit[1] is self.star_col and view.get_expander_column() is not self.star_col:
             loc = self._location_for(self.sorted, self.sorted.get_iter(hit[0]))
             self.app.toggle_favorite(loc)
             return True
