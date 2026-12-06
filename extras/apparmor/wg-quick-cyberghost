@@ -1,0 +1,22 @@
+# >>> ghostbar (managed block: removed by ghostbar's uninstall.sh)
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Sean Duffy
+#
+# Local additions to Ubuntu's AppArmor profile for wg-quick, installed as
+# /etc/apparmor.d/local/wg-quick (the stock profile includes that file).
+#
+# CyberGhost's WireGuard config sets DNS with PostUp/PostDown hooks that back
+# up and rewrite /etc/resolv.conf using cp/printf/mv. Ubuntu 25.10+ confines
+# wg-quick and blocks `cp`, so the hook fails and wg-quick tears the tunnel
+# down immediately ("cannot connect to server"). These rules allow only that.
+
+# /etc/resolv.conf links to systemd-resolved's stub file, which root may only
+# overwrite with dac_override.
+capability dac_override,
+
+/usr/bin/{cp,gnucp} mrix,
+/etc/resolv.conf rw,
+/etc/resolv.conf.wgcg rw,
+@{run}/systemd/resolve/stub-resolv.conf rw,
+@{run}/systemd/resolve/resolv.conf rw,
+# <<< ghostbar

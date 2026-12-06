@@ -34,6 +34,7 @@ echo "==> Installing app to $APP_DIR"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR" "$(dirname "$BIN")" "$HOME/.local/share/applications"
 cp -r "$SRC/ghostbar" "$APP_DIR/"
+cp -r "$SRC/extras" "$APP_DIR/"
 find "$APP_DIR" -name __pycache__ -prune -exec rm -rf {} +
 cat > "$BIN" <<LAUNCH
 #!/bin/sh
@@ -68,6 +69,26 @@ if [[ ! "$ans" =~ ^[Nn] ]]; then
     rm -f "$tmp"
 else
     echo "    skipped: you'll be asked for your password via polkit on each connect"
+fi
+
+# Ubuntu 25.10+ confines wg-quick with AppArmor, which blocks the DNS hook in
+# CyberGhost's WireGuard configs (the tunnel drops instantly). Add the rules it needs.
+AA_PROFILE=/etc/apparmor.d/wg-quick
+AA_LOCAL=/etc/apparmor.d/local/wg-quick
+if [[ -f "$AA_PROFILE" ]] && command -v apparmor_parser >/dev/null; then
+    if sudo grep -q ">>> ghostbar" "$AA_LOCAL" 2>/dev/null; then
+        echo "==> AppArmor rules for WireGuard already installed"
+    else
+        echo "==> Allowing CyberGhost's WireGuard DNS setup in AppArmor ($AA_LOCAL)"
+        if sudo grep -q "CyberGhost's WireGuard config" "$AA_LOCAL" 2>/dev/null; then
+            # an earlier copy of our rules without the managed-block markers
+            sudo install -m 0644 "$SRC/extras/apparmor/wg-quick-cyberghost" "$AA_LOCAL"
+        else
+            sudo tee -a "$AA_LOCAL" < "$SRC/extras/apparmor/wg-quick-cyberghost" >/dev/null
+            sudo chmod 0644 "$AA_LOCAL"
+        fi
+        sudo apparmor_parser -r "$AA_PROFILE"
+    fi
 fi
 
 echo

@@ -22,7 +22,10 @@ CyberGhost ships only a command-line client on Linux; ghostbar puts it in the GN
 - **🔎 Choose location…**: a searchable window where countries expand into cities with
   their load. Double-click to connect, or click ☆ to favorite. (GNOME's top bar can't show a
   submenu inside a submenu, so city choice lives here.)
-- **Settings**: OpenVPN or WireGuard, standard or torrent/P2P servers, public-IP lookup,
+- **⚠ Setup checks**: if something would stop you connecting (CyberGhost account not set up,
+  helper not installed, WireGuard blocked), the menu says so at the top. Clicking it
+  explains the problem and gives you the command to fix it.
+- **Settings**: WireGuard (default) or OpenVPN, standard or torrent/P2P servers, public-IP lookup,
   notifications, and start at login.
 
 The server list is cached in `~/.cache/ghostbar` and refreshed every 24 h.
@@ -46,12 +49,32 @@ Only one copy runs at a time.
 1. installs any missing packages (`python3-gi`, `gir1.2-ayatanaappindicator3-0.1`, `libnotify-bin`);
 2. copies the app to `~/.local/share/ghostbar` and adds a `ghostbar` launcher in `~/.local/bin`;
 3. installs `helper/ghostbar-helper` as root to `/usr/local/libexec/`;
-4. optionally adds a sudoers rule so **only that helper** runs without a password.
+4. on Ubuntu 25.10 and later, adds the AppArmor rules WireGuard needs (see below);
+5. optionally adds a sudoers rule so **only that helper** runs without a password.
    If you say no, you get a polkit password prompt on each connect or disconnect.
 
 To run from the source tree instead, use `python3 -m ghostbar`. Step 3 is still needed to connect.
 
 Uninstall with `./uninstall.sh`.
+
+## WireGuard vs OpenVPN
+
+With CyberGhost, WireGuard is much faster than OpenVPN. Measured on the same machine and server:
+
+| | Chicago (13 ms away) | Amsterdam (103 ms away) |
+|---|---|---|
+| OpenVPN | 87 down / 93 up Mbit/s | 54 / 32 |
+| WireGuard | 255 / 370 | 190 / 126 |
+
+ghostbar uses WireGuard by default. If WireGuard can't connect, ghostbar falls back to OpenVPN
+so you still get online, and it tells you why.
+
+**Ubuntu 25.10+ and AppArmor.** These releases ship an AppArmor profile that confines
+`wg-quick`. CyberGhost's WireGuard configs set DNS with a hook that copies and rewrites
+`/etc/resolv.conf`, which that profile blocks, so the tunnel drops instantly and the CLI says
+`cannot connect to server`. `install.sh` adds a small managed block to
+`/etc/apparmor.d/local/wg-quick` ([the rules](extras/apparmor/wg-quick-cyberghost)) that allows
+only that, and `uninstall.sh` removes it.
 
 ## How it works
 
@@ -77,6 +100,8 @@ ghostbar/stats.py   interface detection, traffic meter, public IP
 ghostbar/store.py   favorites, recents, settings, server cache
 ghostbar/icons/     status icons
 helper/             root helper
+extras/apparmor/    AppArmor rules for wg-quick on Ubuntu 25.10+
+ghostbar/checks.py  setup checks shown in the menu
 ```
 
 ## License

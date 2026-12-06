@@ -48,7 +48,7 @@ class Location:
 
 @dataclass
 class State:
-    protocol: str = "openvpn"
+    protocol: str = "wireguard"  # much faster than OpenVPN with CyberGhost
     server_type: str = "traffic"
     show_public_ip: bool = True
     notifications: bool = True

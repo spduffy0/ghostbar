@@ -16,7 +16,8 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk  # noqa: E402
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 try:
     gi.require_version("AyatanaAppIndicator3", "0.1")
@@ -25,7 +26,7 @@ except (ValueError, ImportError):
     gi.require_version("AppIndicator3", "0.1")
     from gi.repository import AppIndicator3 as AppIndicator  # noqa: E402
 
-from . import cli, stats  # noqa: E402
+from . import checks, cli, stats  # noqa: E402
 from .picker import LocationPicker  # noqa: E402
 from .store import Location, State, flag, load_server_cache, save_server_cache  # noqa: E402
 
@@ -75,6 +76,8 @@ class GhostBar:
         self.servers_loading = False
         self.servers_error: str | None = None
         self.picker: LocationPicker | None = None
+        self.active_protocol: str | None = self._detect_protocol()
+        self.issues: list[checks.Issue] = []
 
         if self.iface and not self.state.connected_since:
             self.state.connected_since = time.time()
@@ -98,6 +101,14 @@ class GhostBar:
 
     def rebuild_menu(self) -> None:
         menu = Gtk.Menu()
+
+        # Anything that would stop (or slow) a connection, with a fix.
+        self.issues = checks.setup_issues(self.state.protocol)
+        if self.issues:
+            for issue in self.issues:
+                self._item(menu, f"⚠  Setup: {issue.title}…",
+                           lambda *_, i=issue: self.show_issue(i))
+            menu.append(Gtk.SeparatorMenuItem())
 
         # Connection summary (read-only lines, updated by tick()).
         self.lbl_status = self._info(menu, "")
@@ -272,8 +283,7 @@ class GhostBar:
 
         sub.append(Gtk.SeparatorMenuItem())
         self._item(sub, "Refresh server list", lambda *_: self._load_servers(force=True))
-        if not cli.helper_installed():
-            self._info(sub, "⚠ Helper not installed — run install.sh")
+        self._item(sub, "Check setup again", lambda *_: self.rebuild_menu())
         return root
 
     def _on_setting_radio(self, widget, attr, value):
@@ -327,6 +337,10 @@ class GhostBar:
         return True
 
     def _on_phase_change(self) -> None:
+        if self.phase == "disconnected":
+            self.active_protocol = None
+        elif self.phase == "connected" and not self.active_protocol:
+            self.active_protocol = self._detect_protocol()
         self.indicator.set_icon_full(ICONS[self.phase], self.phase)
         self.ip_info = None
         if self.state.show_public_ip and self.phase in ("connected", "disconnected"):
@@ -358,7 +372,7 @@ class GhostBar:
         if self.phase == "connected":
             since = self.state.connected_since
             dur = stats.human_duration(time.time() - since) if since else "—"
-            proto = self.state.protocol if cur else "?"
+            proto = self._proto_name(self.active_protocol) if self.active_protocol else "?"
             self._set_info(self.lbl_time, f"     Up {dur}  ·  {self.iface or ''}  ·  {proto}")
             self._set_info(
                 self.lbl_data,
@@ -395,9 +409,26 @@ class GhostBar:
         self.phase = "connecting"
         self.busy_target = loc
         self.update_labels()
-        protocol = self.state.protocol
+        wanted = self.state.protocol
+        # Don't even try WireGuard when we know it can't work here.
+        wg_ok = wanted == "wireguard" and not any(
+            i.title in ("Install WireGuard tools", "Allow WireGuard (AppArmor)")
+            for i in checks.setup_issues("wireguard"))
+        first = wanted if wanted == "openvpn" or wg_ok else "openvpn"
         best = self._best_city(loc.country_code) if not loc.city else None
         city_arg = loc.city or (best["name"] if best else None)
+
+        def attempt(protocol):
+            try:
+                out = cli.connect(loc.country_code, city_arg,
+                                  server_type=loc.server_type, protocol=protocol)
+            except cli.CliError as e:
+                if "JSONDecodeError" in str(e):
+                    raise cli.CliError("CyberGhost's servers are rate-limiting requests. "
+                                       "Try again in a minute.") from e
+                raise
+            if not self._wait_for_iface(True, 20):
+                raise cli.CliError("The VPN did not come up.\n" + out.strip()[-400:])
 
         def work():
             with CLI_LOCK:
@@ -405,32 +436,40 @@ class GhostBar:
                     cli.stop()
                     self._wait_for_iface(False, 15)
                 try:
-                    out = cli.connect(loc.country_code, city_arg,
-                                      server_type=loc.server_type, protocol=protocol)
+                    attempt(first)
+                    return first, None
                 except cli.CliError as e:
-                    if "JSONDecodeError" in str(e):
-                        raise cli.CliError("CyberGhost's servers are rate-limiting requests. "
-                                           "Try again in a minute.") from e
-                    raise
-            if not self._wait_for_iface(True, 20):
-                raise cli.CliError("The VPN did not come up.\n" + out.strip()[-400:])
-            return out
+                    if first != "wireguard" or "rate-limiting" in str(e):
+                        raise
+                    wg_error = str(e)
+                # WireGuard failed: still get the user connected, with OpenVPN.
+                attempt("openvpn")
+                return "openvpn", wg_error
 
-        def done(_):
+        def done(result):
+            used, wg_error = result
             self.phase = "connected"
             self.busy_target = None
             self.iface = stats.find_vpn_interface()
+            self.active_protocol = used
             self.state.current = loc
             self.state.connected_since = time.time()
             self.state.push_recent(loc)
-            self._notify("VPN connected", loc.label())
+            if used != wanted:
+                why = (f"WireGuard failed ({wg_error})." if wg_error
+                       else "WireGuard isn't set up on this computer yet.")
+                self._notify("VPN connected with OpenVPN (slower)",
+                             f"{loc.label()}\n{why} See ⚠ Setup in the menu.")
+            else:
+                self._notify("VPN connected", f"{loc.label()} · {self._proto_name(used)}")
             self._on_phase_change()
 
         def fail(err):
             self.busy_target = None
             self.iface = stats.find_vpn_interface()
             self.phase = "connected" if self.iface else "disconnected"
-            self._notify("Connection failed", str(err)[-300:], urgent=True)
+            hint = "\nSee ⚠ Setup in the menu." if self.issues else ""
+            self._notify("Connection failed", str(err)[-300:] + hint, urgent=True)
             self._on_phase_change()
 
         run_in_thread(work, done, fail)
@@ -471,6 +510,45 @@ class GhostBar:
                 return True
             time.sleep(0.5)
         return False
+
+    @staticmethod
+    def _proto_name(p: str | None) -> str:
+        return {"wireguard": "WireGuard", "openvpn": "OpenVPN"}.get(p or "", p or "?")
+
+    @staticmethod
+    def _detect_protocol() -> str | None:
+        iface = stats.find_vpn_interface()
+        if not iface:
+            return None
+        return "wireguard" if stats.is_wireguard(iface) else "openvpn"
+
+    def show_issue(self, issue: "checks.Issue") -> None:
+        dlg = Gtk.MessageDialog(message_type=Gtk.MessageType.WARNING,
+                                buttons=Gtk.ButtonsType.NONE, text=issue.title)
+        dlg.set_title("ghostbar setup")
+        dlg.format_secondary_text(issue.detail + ("\n\nRun this in a terminal:" if issue.command else ""))
+        area = dlg.get_message_area()
+        if issue.command:
+            entry = Gtk.Entry(text=issue.command, editable=False)
+            entry.set_width_chars(min(len(issue.command), 70))
+            area.pack_start(entry, False, False, 0)
+            copy = dlg.add_button("Copy command", 1)
+            copy.connect("clicked", lambda *_: Gtk.Clipboard.get(
+                Gdk.SELECTION_CLIPBOARD).set_text(issue.command, -1))
+        dlg.add_button("Check again", 2)
+        dlg.add_button("Close", Gtk.ResponseType.CLOSE)
+        dlg.show_all()
+
+        def on_response(d, resp):
+            if resp == 1:
+                return  # keep the dialog open after copying
+            d.destroy()
+            if resp == 2:
+                self.rebuild_menu()
+                still = [i for i in self.issues if i.title == issue.title]
+                self._notify("Still needs attention" if still else "Fixed",
+                             issue.title)
+        dlg.connect("response", on_response)
 
     def toggle_favorite(self, loc: Location) -> None:
         added = self.state.toggle_favorite(loc)

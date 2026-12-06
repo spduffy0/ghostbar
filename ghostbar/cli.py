@@ -129,14 +129,20 @@ def _run_privileged(helper_args: list[str], timeout: int) -> str:
 
 
 def connect(country_code: str, city: str | None = None, server: str | None = None,
-            server_type: str = "traffic", protocol: str = "openvpn") -> str:
+            server_type: str = "traffic", protocol: str = "wireguard") -> str:
     args = ["connect", "--protocol", protocol, "--type", server_type,
             "--country", country_code.lower()]
     if city:
         args += ["--city", city]
     if server:
         args += ["--server", server]
-    return _run_privileged(args, CONNECT_TIMEOUT)
+    out = _run_privileged(args, CONNECT_TIMEOUT)
+    # The CLI exits 0 even when the connection fails, so read what it said.
+    if "established" not in out.lower():
+        for line in out.splitlines():
+            if "error" in line.lower() or "cannot" in line.lower():
+                raise CliError(line.strip())
+    return out
 
 
 def stop() -> str:

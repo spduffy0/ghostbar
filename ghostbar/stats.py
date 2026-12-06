@@ -39,6 +39,13 @@ def find_vpn_interface() -> str | None:
     return None
 
 
+def is_wireguard(iface: str) -> bool:
+    try:
+        return "DEVTYPE=wireguard" in (SYS_NET / iface / "uevent").read_text()
+    except OSError:
+        return False
+
+
 def _read_int(path: Path) -> int:
     try:
         return int(path.read_text().strip())
