@@ -579,6 +579,17 @@ def main() -> None:
     if not os.path.exists(cli.CG_BIN):
         print("cyberghostvpn not found; install the CyberGhost CLI first.", file=sys.stderr)
         sys.exit(1)
+    # Single instance: a second launch just exits.
+    import fcntl
+    lock_dir = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/ghostbar-{os.getuid()}")
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    global _LOCK  # keep the file (and its lock) open for the process lifetime
+    _LOCK = open(lock_dir / "ghostbar.lock", "w")
+    try:
+        fcntl.flock(_LOCK, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("ghostbar is already running.", file=sys.stderr)
+        sys.exit(0)
     GhostBar()
     import signal
     signal.signal(signal.SIGINT, signal.SIG_DFL)

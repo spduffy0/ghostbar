@@ -34,8 +34,12 @@ On Ubuntu, the "Ubuntu AppIndicators" GNOME extension must also be enabled (it i
 
 ```bash
 ./install.sh
-ghostbar &
+gtk-launch ghostbar   # or open "ghostbar" from the app grid
 ```
+
+`gtk-launch` (or `setsid -f ghostbar`) starts it detached, so closing the terminal won't
+close it. Turn on **Settings → Start at login** to have it start with your session.
+Only one copy runs at a time.
 
 `install.sh`:
 1. installs any missing packages (`python3-gi`, `gir1.2-ayatanaappindicator3-0.1`, `libnotify-bin`);

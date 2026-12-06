@@ -69,6 +69,6 @@ else
 fi
 
 echo
-echo "Done. Start it with:  ghostbar &"
+echo "Done. Start it from the app grid (search \"ghostbar\"), or run:  gtk-launch ghostbar"
 echo "(Enable 'Start at login' from the tray menu's Settings.)"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "Note: add ~/.local/bin to your PATH.";; esac
