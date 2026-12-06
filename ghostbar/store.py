@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Sean Duffy
+
 """Persistent settings, favorites, recents, and the server-list cache."""
 
 from __future__ import annotations

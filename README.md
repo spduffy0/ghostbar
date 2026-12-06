@@ -3,8 +3,9 @@
 A top-bar (AppIndicator) menu for the **CyberGhost VPN** Linux CLI on Ubuntu/Debian.
 CyberGhost ships only a command-line client on Linux; ghostbar puts it in the GNOME top bar.
 
-> Unofficial personal project. Not affiliated with CyberGhost. It just drives the
-> `cyberghostvpn` command you already have installed.
+> **Unofficial.** ghostbar is an independent project. It is not affiliated with,
+> endorsed by, or supported by CyberGhost. It drives the official `cyberghostvpn`
+> command you already have installed, and it doesn't include or modify any CyberGhost software.
 
 ## Features
 
@@ -77,3 +78,34 @@ ghostbar/store.py   favorites, recents, settings, server cache
 ghostbar/icons/     status icons
 helper/             root helper
 ```
+
+## License
+
+ghostbar is released under the [MIT License](LICENSE). Copyright (c) 2026 Sean Duffy.
+
+Each source file has an `SPDX-License-Identifier: MIT` header. That includes the status icons,
+which are original artwork made for this project.
+
+## Trademarks
+
+"CyberGhost" is a trademark of its respective owner. It is used here only to describe what
+this software works with. The ghostbar name and icons are not CyberGhost branding.
+
+## Third-party components
+
+ghostbar uses these at runtime. None of them are bundled with or distributed in this repository:
+
+| Component | Used for | License |
+|---|---|---|
+| CyberGhost VPN CLI (`cyberghostvpn`) | all VPN operations | proprietary; install from CyberGhost |
+| Python 3 | runtime | PSF License |
+| PyGObject | GTK bindings | LGPL-2.1-or-later |
+| GTK 3 | menus and the picker window | LGPL-2.1-or-later |
+| libayatana-appindicator | top-bar icon | LGPL-2.1 / LGPL-3.0 |
+| libnotify (`notify-send`) | desktop notifications | LGPL-2.1-or-later |
+| ipinfo.io | optional public-IP lookup | online service, subject to its own terms |
+
+## Credits
+
+Written by Sean Duffy, with development assistance from Claude (Anthropic).
+

@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Sean Duffy
 # Install ghostbar for the current user, plus the small root helper that
 # lets it connect/disconnect without a password prompt every time.
 set -euo pipefail

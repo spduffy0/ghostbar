@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Sean Duffy
+
 """Searchable country/city picker window.
 
 GNOME's top-bar menus can't open a submenu inside a submenu, so city-level

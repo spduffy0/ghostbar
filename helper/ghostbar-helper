@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Sean Duffy
 # ghostbar-helper: the only thing ghostbar runs as root.
 # It accepts a fixed set of actions and strictly validated arguments, then
 # calls the official cyberghostvpn client. Installed root-owned to

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Sean Duffy
+
 """ghostbar: a top-bar (AppIndicator) front end for the CyberGhost CLI."""
 
 from __future__ import annotations

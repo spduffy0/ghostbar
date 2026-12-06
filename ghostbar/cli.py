@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Sean Duffy
+
 """Thin wrapper around the official `cyberghostvpn` command-line client.
 
 Listing countries/cities works as the normal user. Connecting and stopping

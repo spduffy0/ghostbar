@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Sean Duffy -->
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
   <path d="M12 2.5l7.5 3v5.6c0 4.7-3.1 8.8-7.5 10.4-4.4-1.6-7.5-5.7-7.5-10.4V5.5z" fill="#8b949e"/>
   <path d="M9.5 9.5l5 5M14.5 9.5l-5 5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
