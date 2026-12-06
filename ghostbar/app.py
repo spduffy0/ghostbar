@@ -23,6 +23,7 @@ except (ValueError, ImportError):
     from gi.repository import AppIndicator3 as AppIndicator  # noqa: E402
 
 from . import cli, stats  # noqa: E402
+from .picker import LocationPicker  # noqa: E402
 from .store import Location, State, flag, load_server_cache, save_server_cache  # noqa: E402
 
 APP_ID = "ghostbar"
@@ -70,6 +71,7 @@ class GhostBar:
         self.cities: dict[str, list[dict]] = {}
         self.servers_loading = False
         self.servers_error: str | None = None
+        self.picker: LocationPicker | None = None
 
         if self.iface and not self.state.connected_since:
             self.state.connected_since = time.time()
@@ -112,6 +114,7 @@ class GhostBar:
         menu.append(self._favorites_menu())
         menu.append(self._recents_menu())
         menu.append(self._countries_menu())
+        self._item(menu, "🔎  Choose location…", lambda *_: self.open_picker())
         menu.append(Gtk.SeparatorMenuItem())
 
         if self.state.current and self.phase == "connected":
@@ -156,16 +159,12 @@ class GhostBar:
     def _favorites_menu(self):
         root, sub = self._submenu(f"★  Favorites ({len(self.state.favorites)})")
         if not self.state.favorites:
-            self._info(sub, "No favorites yet")
-            self._info(sub, "Use ☆ in a country, or on the current connection")
-            return root
+            self._info(sub, "No favorites yet. Star locations in")
+            self._info(sub, "Choose location…, or star the current connection")
         for loc in self.state.favorites:
             self._item(sub, loc.label(), lambda *_, l=loc: self.connect(l))
         sub.append(Gtk.SeparatorMenuItem())
-        rm_root, rm = self._submenu("Remove…")
-        for loc in self.state.favorites:
-            self._item(rm, loc.label(), lambda *_, l=loc: self.toggle_favorite(l))
-        sub.append(rm_root)
+        self._item(sub, "Manage favorites…", lambda *_: self.open_picker())
         return root
 
     def _recents_menu(self):
@@ -181,8 +180,11 @@ class GhostBar:
         return root
 
     def _countries_menu(self):
+        # GNOME's top bar can't show a submenu inside a submenu, so this stays
+        # one level deep: a country connects to its least-loaded city. City
+        # choice lives in the picker window.
         stype = self.state.server_type
-        title = "🌍  All countries" + ("  (P2P)" if stype == "torrent" else "")
+        title = "🌍  Countries" + ("  (P2P)" if stype == "torrent" else "")
         root, sub = self._submenu(title)
         if not self.countries:
             if self.servers_loading:
@@ -191,29 +193,27 @@ class GhostBar:
                 self._info(sub, "Couldn't load the server list")
                 self._item(sub, "Retry", lambda *_: self._load_servers(force=True))
             return root
-
         for c in self.countries:
             code, name = c["code"], c["name"]
-            croot, csub = self._submenu(f"{flag(code)}  {name}")
-            any_loc = Location(code, name, None, stype)
-            self._item(csub, "Any city (auto)", lambda *_, l=any_loc: self.connect(l))
-            cities = self.cities.get(code)
-            if cities is None:
-                self._info(csub, "Loading cities…" if self.servers_loading else "Cities unavailable")
-            elif cities:
-                csub.append(Gtk.SeparatorMenuItem())
-                for city in sorted(cities, key=lambda x: (x["load"] is None, x["load"] or 0)):
-                    load = f"  —  {city['load']}% load" if city["load"] is not None else ""
-                    loc = Location(code, name, city["name"], stype)
-                    star = "★ " if self.state.is_favorite(loc) else ""
-                    self._item(csub, f"{star}{city['name']}{load}",
-                               lambda *_, l=loc: self.connect(l))
-            csub.append(Gtk.SeparatorMenuItem())
-            fav = self.state.is_favorite(any_loc)
-            self._item(csub, f"{'★  Unfavorite' if fav else '☆  Favorite'} {name}",
-                       lambda *_, l=any_loc: self.toggle_favorite(l))
-            sub.append(croot)
+            loc = Location(code, name, None, stype)
+            best = self._best_city(code)
+            load = f"   ({best['load']}%)" if best and best["load"] is not None else ""
+            star = "★ " if self.state.is_favorite(loc) else ""
+            self._item(sub, f"{star}{flag(code)}  {name}{load}",
+                       lambda *_, l=loc: self.connect(l))
         return root
+
+    def _best_city(self, code: str) -> dict | None:
+        cities = [c for c in self.cities.get(code) or [] if c["load"] is not None]
+        return min(cities, key=lambda c: c["load"]) if cities else None
+
+    def open_picker(self) -> None:
+        if self.picker is None:
+            self.picker = LocationPicker(self)
+        self.picker.show_picker()
+
+    def icon_path(self, phase: str) -> Path:
+        return ICON_DIR / f"{ICONS[phase]}.svg"
 
     def _settings_menu(self):
         root, sub = self._submenu("⚙  Settings")
@@ -264,6 +264,8 @@ class GhostBar:
         if attr == "server_type":
             self.countries, self.cities = [], {}
             self._load_servers(force=False)
+            if self.picker:
+                self.picker.reload()
         GLib.idle_add(self.rebuild_menu)
 
     def _on_setting_check(self, widget, attr):
@@ -374,6 +376,8 @@ class GhostBar:
         self.busy_target = loc
         self.update_labels()
         protocol = self.state.protocol
+        best = self._best_city(loc.country_code) if not loc.city else None
+        city_arg = loc.city or (best["name"] if best else None)
 
         def work():
             with CLI_LOCK:
@@ -381,7 +385,7 @@ class GhostBar:
                     cli.stop()
                     self._wait_for_iface(False, 15)
                 try:
-                    out = cli.connect(loc.country_code, loc.city,
+                    out = cli.connect(loc.country_code, city_arg,
                                       server_type=loc.server_type, protocol=protocol)
                 except cli.CliError as e:
                     if "JSONDecodeError" in str(e):
@@ -452,6 +456,8 @@ class GhostBar:
         added = self.state.toggle_favorite(loc)
         self._notify("Added to favorites" if added else "Removed from favorites", loc.label())
         self.rebuild_menu()
+        if self.picker:
+            self.picker.refresh_stars()
 
     # ------------------------------------------------------------ server list --
 
@@ -507,6 +513,8 @@ class GhostBar:
             if stype_done == self.state.server_type:
                 self.countries, self.cities = data["countries"], data["cities"]
             self.rebuild_menu()
+            if self.picker:
+                self.picker.reload()
 
         def fail(err):
             self.servers_loading = False
@@ -519,6 +527,8 @@ class GhostBar:
         if stype == self.state.server_type:
             self.countries, self.cities = countries, cities
             self.rebuild_menu()
+            if self.picker:
+                self.picker.reload()
 
     # ------------------------------------------------------------------- misc --
 

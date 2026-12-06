@@ -13,11 +13,13 @@ CyberGhost ships only a command-line client on Linux; ghostbar puts it in the GN
   the interface and protocol, live ↓/↑ speed, and session data totals.
 - **Disconnect** button.
 - **⚡ Quick connect**: reconnects to the last location in one click.
-- **★ Favorites**: favorite a whole country (from its submenu) or the exact city you're
+- **★ Favorites**: favorite a country or a city (from Choose location…) or the exact city you're
   connected to (from the main menu).
 - **🕘 Recent**: your last 8 locations.
-- **🌍 All countries**: every country with a flag. Each one lists its cities, least
-  loaded first, with load %. You can also pick "Any city".
+- **🌍 Countries**: every country with a flag and the load of its least-busy city. One click connects there.
+- **🔎 Choose location…**: a searchable window where countries expand into cities with
+  their load. Double-click to connect, or click ☆ to favorite. (GNOME's top bar can't show a
+  submenu inside a submenu, so city choice lives here.)
 - **Settings**: OpenVPN or WireGuard, standard or torrent/P2P servers, public-IP lookup,
   notifications, and start at login.
 
@@ -63,6 +65,7 @@ strict pattern (2-letter country code, plain city and server names) before calli
 
 ```
 ghostbar/app.py     tray menu + state machine
+ghostbar/picker.py  searchable country/city window
 ghostbar/cli.py     cyberghostvpn wrapper / table parser
 ghostbar/stats.py   interface detection, traffic meter, public IP
 ghostbar/store.py   favorites, recents, settings, server cache
