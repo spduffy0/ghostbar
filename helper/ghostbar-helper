@@ -1,0 +1,63 @@
+#!/bin/bash
+# ghostbar-helper: the only thing ghostbar runs as root.
+# It accepts a fixed set of actions and strictly validated arguments, then
+# calls the official cyberghostvpn client. Installed root-owned to
+# /usr/local/libexec/ghostbar-helper by install.sh.
+set -euo pipefail
+
+CG=/usr/bin/cyberghostvpn
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+die() { echo "ghostbar-helper: $*" >&2; exit 2; }
+
+# When launched through pkexec, make the CyberGhost client behave as it does
+# under sudo (it keeps its account config in the invoking user's home).
+if [[ -n "${PKEXEC_UID:-}" && -z "${SUDO_USER:-}" ]]; then
+    SUDO_USER="$(id -nu "$PKEXEC_UID")"
+    SUDO_UID="$PKEXEC_UID"
+    SUDO_GID="$(id -g "$PKEXEC_UID")"
+    export SUDO_USER SUDO_UID SUDO_GID
+fi
+
+action="${1:-}"
+shift || true
+
+case "$action" in
+    stop)
+        exec "$CG" --stop
+        ;;
+    status)
+        exec "$CG" --status
+        ;;
+    connect)
+        proto=openvpn; stype=traffic; country=""; city=""; server=""
+        while [[ $# -gt 0 ]]; do
+            [[ $# -ge 2 ]] || die "missing value for $1"
+            case "$1" in
+                --protocol) proto="$2" ;;
+                --type)     stype="$2" ;;
+                --country)  country="$2" ;;
+                --city)     city="$2" ;;
+                --server)   server="$2" ;;
+                *) die "unknown option $1" ;;
+            esac
+            shift 2
+        done
+        [[ "$proto" =~ ^(openvpn|wireguard)$ ]] || die "bad protocol"
+        [[ "$stype" =~ ^(traffic|torrent)$ ]]   || die "bad server type"
+        [[ "$country" =~ ^[a-z]{2}$ ]]          || die "bad country code"
+        # Args are exec'd as an array (no shell), so only block option injection
+        # and control characters; city names may contain accents etc.
+        [[ -z "$city"   || "$city"   =~ ^[^-[:cntrl:]][^[:cntrl:]]{0,63}$ ]] || die "bad city"
+        [[ -z "$server" || "$server" =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]]   || die "bad server"
+
+        args=(--"$proto" --"$stype" --country-code "$country")
+        [[ -n "$city" ]]   && args+=(--city "$city")
+        [[ -n "$server" ]] && args+=(--server "$server")
+        args+=(--connect)
+        exec "$CG" "${args[@]}" </dev/null
+        ;;
+    *)
+        die "usage: ghostbar-helper {connect|stop|status} [options]"
+        ;;
+esac
